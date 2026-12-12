@@ -3,6 +3,7 @@ import string
 from pathlib import Path
 from random import shuffle
 
+
 # Read a CSV file
 # Creating a data set of crashes and other incidents
 # CSV Columns We're Using:
