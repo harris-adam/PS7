@@ -66,6 +66,44 @@ def read_sms_CSV(file_path: Path, species: str = "") -> tuple[list[list[str]], l
             
         return (spam, ham)
 
+# Turn a number into a token naming which range it falls in
+# (naive bayes here works on tokens, so numbers must become categories)
+# A value of 0 in the columns where 0 is impossible means "missing"
+def bin_value(name: str, value: float, cutoffs: list[float], missing_is_zero: bool = True) -> str:
+    if missing_is_zero and value == 0:
+        return f"{name}_missing"
+    for i, cutoff in enumerate(cutoffs):
+        if value < cutoff:
+            return f"{name}_{i}"
+    return f"{name}_{len(cutoffs)}"
+
+# Read a CSV file
+# Creating a data set of diabetic and non-diabetic patients (Pima Indians Diabetes Data Set)
+# Source: https://github.com/jbrownlee/Datasets (original from UCI / NIDDK)
+# The last column (diabetic) is only used to split the data, never as a token
+def read_diabetes_CSV(file_path: Path) -> tuple[list[list[str]], list[list[str]]]:
+    with open(file_path, 'r') as f:
+        reader = csv.reader(f)
+        header = next(reader)
+        diabetic = []
+        healthy = []
+        for row in reader:
+            tokens = [
+                bin_value("pregnancies", float(row[0]), [1, 3, 6], False),
+                bin_value("glucose", float(row[1]), [100, 120, 140, 160]),
+                bin_value("blood_pressure", float(row[2]), [60, 70, 80, 90]),
+                bin_value("skin", float(row[3]), [20, 30, 40]),
+                bin_value("insulin", float(row[4]), [50, 100, 200]),
+                bin_value("bmi", float(row[5]), [25, 30, 35, 40]),
+                bin_value("pedigree", float(row[6]), [0.25, 0.5, 1.0], False),
+                bin_value("age", float(row[7]), [25, 30, 40, 50], False),
+            ]
+            if row[8] == "1":
+                diabetic.append(tokens)
+            else:
+                healthy.append(tokens)
+        return (diabetic, healthy)
+
 # Get the number of tokens in each category
 def token_count(xs: list[list[str]]) -> dict[str, int]:
     tokens = {}
@@ -120,6 +158,23 @@ def sms_run():
     # test accuracy
     check_accuracy(spam_tokens_counts, ham_tokens_counts, num_spam, num_ham, probability_spam, probability_ham, test_spam, test_ham, "spam", "ham")
 
+def diabetes_run():
+    p = Path(__file__).with_name('diabetes.csv')
+    diabetic, healthy = read_diabetes_CSV(p.absolute())
+    shuffle(diabetic)
+    shuffle(healthy)
+    # save 60 of each for test set
+    training_diabetic = diabetic[:-60]
+    test_diabetic = diabetic[-60:]
+    training_healthy = healthy[:-60]
+    test_healthy = healthy[-60:]
+    diabetic_tokens_counts = token_count(training_diabetic)
+    healthy_tokens_counts = token_count(training_healthy)
+    num_diabetic = len(training_diabetic)
+    num_healthy = len(training_healthy)
+    # equal class probabilities because the classes are unbalanced (about 1 to 2)
+    check_accuracy(diabetic_tokens_counts, healthy_tokens_counts, num_diabetic, num_healthy, 1.0, 1.0, test_diabetic, test_healthy, "diabetic", "healthy")
+
 def likelihood_calculation(tokens_counts: dict[str, int], num_examples: int, total_probability: float, data: list[str]) -> float:
     likelihood = total_probability
     for token in data:
@@ -148,3 +203,5 @@ if __name__ == '__main__':
     crime_run()
     print("SMS Run")
     sms_run()
+    print("Diabetes Run")
+    diabetes_run()
